@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v2.0.5 (2026-12-01)
+
+### Bug Fixes
+
+- Keep all tagged snapshots and gate optimize by env
+  ([`74e90a1`](https://github.com/1jamesthompson1/TAIC-engine/commit/74e90a145e4ad8d033f2da6eee367f5f2c281f15))
+
+
 ## v2.0.4 (2026-11-20)
 
 ### Bug Fixes
