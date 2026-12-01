@@ -243,13 +243,17 @@ class VectorDB:
     embeddings, and providing search functionality.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         db_uri: str,
         model_name: str,
         context_limit: int,
         table_name: str,
         report_text_table_name: str | None = None,
+        *,
+        tag_engine_runs: bool = False,
+        optimize_tables: bool = False,
+        version_retention_days: int = 0,
     ) -> None:
         """Initialize the VectorDB.
 
@@ -260,6 +264,12 @@ class VectorDB:
             table_name: Name of the table in the database.
             report_text_table_name: Name of the separate table for raw report_text
                 (no embeddings). Defaults to "{table_name}_report_text".
+            tag_engine_runs: Whether to tag each embedding run. Tags pin table
+                versions, so this is disabled by default.
+            optimize_tables: Whether to compact the tables after each run.
+                This rewrites full data files, so it is disabled by default.
+            version_retention_days: Days of untagged versions to retain during
+                cleanup. Zero keeps only the current version plus tags.
 
         Raises:
             ValueError: If the existing table's embedding function does not match the specified model.
@@ -269,6 +279,9 @@ class VectorDB:
         self.report_text_table_name = (
             report_text_table_name or f"{table_name}_report_text"
         )
+        self.tag_engine_runs = tag_engine_runs
+        self.optimize_tables = optimize_tables
+        self.version_retention_days = max(0, version_retention_days)
         self.db = lancedb.connect(
             db_uri,
             storage_options=get_lancedb_storage_options(db_uri),
@@ -582,6 +595,26 @@ class VectorDB:
                     table_name,
                 )
 
+    def _cleanup_tables(self) -> None:
+        """Delete untagged table versions outside the retention window."""
+        for table, table_name in (
+            (self.table, self.table_name),
+            (self.report_text_table, self.report_text_table_name),
+        ):
+            try:
+                table.cleanup_old_versions(
+                    older_than=timedelta(days=self.version_retention_days)
+                )
+                logger.info(
+                    "Cleaned old versions of %s outside the %d-day retention window.",
+                    table_name,
+                    self.version_retention_days,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to clean old versions of %s; continuing.", table_name
+                )
+
     def _optimize_tables(self) -> None:
         """Clean up and compact both vector tables.
 
@@ -595,7 +628,9 @@ class VectorDB:
             (self.report_text_table, self.report_text_table_name),
         ):
             try:
-                table.optimize(cleanup_older_than=timedelta(days=14))
+                table.optimize(
+                    cleanup_older_than=timedelta(days=self.version_retention_days)
+                )
                 logger.info(
                     f"Optimized table {table_name} by cleaning up old versions and compacting files."
                 )
@@ -693,6 +728,12 @@ class VectorDB:
         )
 
         logger.info("Finished embedding all reports.")
-        tag_name = f"engine-run-{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-        self._tag_tables(tag_name)
-        self._optimize_tables()
+
+        if self.optimize_tables:
+            self._optimize_tables()
+
+        if self.tag_engine_runs:
+            tag_name = f"engine-run-{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            self._tag_tables(tag_name)
+
+        self._cleanup_tables()

@@ -33,6 +33,16 @@ engine:
   vector:
     table_name: "all_document_types"  # LanceDB table name for embedded docs
     report_text_table_name: "report_text"  # LanceDB table for raw report text (no embeddings)
+    # Optimize rewrites full data files. It is controlled by the
+    # OPTIMIZE_TABLES environment variable; set OPTIMIZE_TABLES=true for an
+    # occasional maintenance/index compaction run.
+    # Tags live in the same prefix as the live DB and are downloaded on
+    # container startup, so prefer a separate archive prefix for long-term
+    # backups. These tags are for quick rollback only.
+    tag_engine_runs: true
+    # Days of untagged versions to retain during cleanup. Zero keeps only the
+    # current version; all tagged versions are always retained.
+    version_retention_days: 0
     model:
       name: "text-embedding-3-large"
       context_limit: 8191  # Approx token context limit for truncation logic

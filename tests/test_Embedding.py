@@ -77,6 +77,7 @@ def test_optimize_tables_failure_does_not_raise() -> None:
     vdb = object.__new__(Embedding.VectorDB)
     vdb.table_name = "main"
     vdb.report_text_table_name = "report_text"
+    vdb.version_retention_days = 0
     vdb.table = MagicMock()
     vdb.report_text_table = MagicMock()
     vdb.table.optimize.side_effect = RuntimeError("boom")
@@ -84,8 +85,10 @@ def test_optimize_tables_failure_does_not_raise() -> None:
 
     vdb._optimize_tables()
 
-    vdb.table.optimize.assert_called_once()
-    vdb.report_text_table.optimize.assert_called_once()
+    vdb.table.optimize.assert_called_once_with(cleanup_older_than=timedelta(days=0))
+    vdb.report_text_table.optimize.assert_called_once_with(
+        cleanup_older_than=timedelta(days=0)
+    )
 
 
 def test_tag_tables_failure_does_not_raise() -> None:
@@ -103,6 +106,25 @@ def test_tag_tables_failure_does_not_raise() -> None:
     vdb.table.tags.create.assert_called_once_with("engine-run-test", vdb.table.version)
     vdb.report_text_table.tags.create.assert_called_once_with(
         "engine-run-test", vdb.report_text_table.version
+    )
+
+
+def test_cleanup_tables_uses_retention_window() -> None:
+    """Cleanup must use the configured retention window and stay best-effort."""
+    vdb = object.__new__(Embedding.VectorDB)
+    vdb.table_name = "main"
+    vdb.report_text_table_name = "report_text"
+    vdb.version_retention_days = 0
+    vdb.table = MagicMock()
+    vdb.report_text_table = MagicMock()
+    vdb.table.cleanup_old_versions.side_effect = RuntimeError("boom")
+    vdb.report_text_table.cleanup_old_versions.side_effect = RuntimeError("boom")
+
+    vdb._cleanup_tables()
+
+    vdb.table.cleanup_old_versions.assert_called_once_with(older_than=timedelta(days=0))
+    vdb.report_text_table.cleanup_old_versions.assert_called_once_with(
+        older_than=timedelta(days=0)
     )
 
 

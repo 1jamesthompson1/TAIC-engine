@@ -32,6 +32,22 @@ SECONDS_IN_MINUTE = 60
 SECONDS_IN_HOUR = 3600
 
 
+def _env_flag(name: str, *, default: bool = False) -> bool:
+    """Return a boolean value from an environment variable.
+
+    Args:
+        name: Environment variable name.
+        default: Value to use when the variable is unset.
+
+    Returns:
+        bool: Parsed boolean value.
+    """
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def format_duration(seconds: float) -> str:
     """Format duration to show appropriate time units.
 
@@ -251,6 +267,9 @@ def embed(output_dir: Path, config: dict, refresh: bool) -> None:
         vector_config["model"]["context_limit"],
         vector_config["table_name"],
         report_text_table_name=vector_config.get("report_text_table_name"),
+        tag_engine_runs=vector_config.get("tag_engine_runs", False),
+        optimize_tables=_env_flag("OPTIMIZE_TABLES"),
+        version_retention_days=vector_config.get("version_retention_days", 0),
     )
 
     vector_db.upload_report_text_table(data_dc)
